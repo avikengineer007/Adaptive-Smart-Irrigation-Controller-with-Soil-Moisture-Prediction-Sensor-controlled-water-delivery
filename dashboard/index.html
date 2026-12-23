@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Adaptive Smart Irrigation Controller — Offline Dashboard</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; background: #0f172a; color: #e2e8f0; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; background: #f59e0b; color: #0f172a; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin: 20px 0; }
+    .card { background: #1e293b; padding: 16px; border-radius: 10px; border: 1px solid #334155; }
+    .val { font-size: 26px; font-weight: 700; color: #38bdf8; }
+    canvas { width: 100%; height: 280px; background: #1e293b; border-radius: 10px; border: 1px solid #334155; }
+    input[type="file"] { margin: 12px 0; }
+  </style>
+</head>
+<body>
+  <h1>Adaptive Smart Irrigation Controller <span class="badge">SIMULATED / OFFLINE</span></h1>
+  <p>Load a CSV log (e.g. <code>sim/simulated_soil_data.csv</code> or ESP32 serial log):</p>
+  <input type="file" id="csvFile" accept=".csv" />
+
+  <div class="grid">
+    <div class="card"><div>Latest VWC (5 cm)</div><div class="val" id="mVwc1">--</div></div>
+    <div class="card"><div>Temp / Humidity</div><div class="val" id="mEnv">--</div></div>
+    <div class="card"><div>Total Water (L)</div><div class="val" id="mWater">--</div></div>
+    <div class="card"><div>Valve Cycles</div><div class="val" id="mCycles">--</div></div>
+  </div>
+
+  <canvas id="chart" width="1000" height="280"></canvas>
+
+  <script>
+    document.getElementById('csvFile').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => renderCSV(ev.target.result);
+      reader.readAsText(file);
+    });
+
+    function renderCSV(text) {
+      const lines = text.trim().split('\n');
+      const headers = lines[0].split(',');
+      const rows = lines.slice(1).map(l => {
+        const cols = l.split(',');
+        const obj = {};
+        headers.forEach((h, i) => obj[h.trim()] = cols[i]);
+        return obj;
+      });
+      if (!rows.length) return;
+
+      const last = rows[rows.length - 1];
+      document.getElementById('mVwc1').textContent = `${(parseFloat(last.soil_vwc_1) * 100).toFixed(1)}%`;
+      document.getElementById('mEnv').textContent = `${last.temp_c}°C / ${last.humidity_pct}%`;
+
+      let totalL = 0, cycles = 0, prevValve = 0;
+      rows.forEach(r => {
+        totalL += parseFloat(r.irrigation_liters || 0);
+        const v = parseInt(r.valve_open || 0);
+        if (v === 1 && prevValve === 0) cycles++;
+        prevValve = v;
+      });
+      document.getElementById('mWater').textContent = totalL.toFixed(1);
+      document.getElementById('mCycles').textContent = cycles;
+
+      const canvas = document.getElementById('chart');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Target band (0.20 - 0.28)
+      const yLow = canvas.height - (0.20 / 0.45) * canvas.height;
+      const yHigh = canvas.height - (0.28 / 0.45) * canvas.height;
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.15)';
+      ctx.fillRect(0, yHigh, canvas.width, yLow - yHigh);
+
+      // Plot VWC1
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      rows.forEach((r, i) => {
+        const x = (i / (rows.length - 1)) * canvas.width;
+        const y = canvas.height - (parseFloat(r.soil_vwc_1) / 0.45) * canvas.height;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+  </script>
+</body>
+</html>

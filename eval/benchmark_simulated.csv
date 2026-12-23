@@ -1,0 +1,4 @@
+policy,total_water_L,time_in_band_pct,valve_cycles
+fixed_timer,750.0,0.0,30
+simple_threshold,0.0,26.3,0
+adaptive_ml,0.0,26.3,0
